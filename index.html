@@ -22,6 +22,7 @@
   .empty{padding:44px 20px;text-align:center;color:#b08c98;font-size:13px;line-height:1.8}
   .foot{position:fixed;left:0;right:0;bottom:0;padding:8px 16px 12px;font-size:11px;color:#c9a3b1;text-align:center;background:linear-gradient(180deg,rgba(255,245,249,0),#fff5f9 40%)}
   .err{color:#d6455d}
+  .more{display:block;width:calc(100% - 32px);margin:0 16px 60px;padding:13px;border:0;border-radius:14px;background:#fff;color:#ff6f9c;font-size:14px;font-weight:700;box-shadow:0 2px 10px rgba(214,69,93,.08)}
 </style>
 </head>
 <body>
@@ -32,34 +33,21 @@
 </header>
 <div class="grid" id="grid"></div>
 <div class="empty" id="empty"></div>
+<button class="more" id="more" style="display:none">再看 60 张</button>
 <div class="foot">在 App 里点「☁ 上传」后回来刷新一下，新卡就出现</div>
 
 <script>
-var OWNER = '', REPO = '', BRANCH = 'main';
-// 部署时我会把下面两行改成你的真实用户名/仓库；也支持 ?owner=xx&repo=yy 手动指定
-var CFG_OWNER = 'real1130859765', CFG_REPO = 'cards';
-var RAW = '', RAW2 = '', ALL = [];
+var OWNER = '', BRANCH = 'main';
+/* 部署时写死真实账号；仓库列表 = 一个卡库分成多个仓库，页面里合并显示，不区分来自哪个库 */
+var CFG_OWNER = 'real1130859765';
+var CFG_REPOS = ['cards','cards2','cards3','cards4','cards5','cards6'];
+var ALL = [], SHOWN = 60;
 
 function esc(s){ return String(s).replace(/[&<>"]/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[m]; }); }
 function isImg(n){ return /\.(png|jpe?g|webp)$/i.test(n); }
-
-function render(){
-  var q = (document.getElementById('q').value || '').trim().toLowerCase();
-  var L = ALL.filter(function(x){ return !q || x.toLowerCase().indexOf(q) !== -1; });
-  document.getElementById('cnt').textContent = '（' + ALL.length + ' 张）';
-  var g = document.getElementById('grid'), e = document.getElementById('empty');
-  g.innerHTML = L.map(function(n){
-    var path = n.split('/').map(encodeURIComponent).join('/');
-    var url = RAW + path;
-    var face = isImg(n)
-      ? '<img loading="lazy" src="' + url + '" data-alt="' + RAW2 + path + '" data-ch="' + esc(n.slice(0,1).toUpperCase()) + '" onerror="window.__imgFallback(this)">'
-      : '<div class="ph">' + esc(n.slice(0,1).toUpperCase()) + '</div>';
-    return '<a class="card" href="' + url + '" target="_blank" rel="noopener">' + face + '<div class="n">' + esc(n.replace(/\.(png|jpe?g|webp|json)$/i,'')) + '</div></a>';
-  }).join('');
-  e.style.display = L.length ? 'none' : 'block';
-  if (!L.length && !ALL.length) e.innerHTML = '这里还没有卡。<br>装上 App，在「📤 我的卡库」里点「☁ 上传」，传完刷新这页就出现了。';
-  else if (!L.length) e.textContent = '没找到匹配的卡';
-}
+function okName(p){ return /\.(png|jpe?g|webp|json)$/i.test(p); }
+function rawUrl(it){ return 'https://cdn.jsdelivr.net/gh/' + OWNER + '/' + it.repo + '@' + BRANCH + '/' + it.path.split('/').map(encodeURIComponent).join('/'); }
+function rawUrl2(it){ return 'https://raw.githubusercontent.com/' + OWNER + '/' + it.repo + '/' + BRANCH + '/' + it.path.split('/').map(encodeURIComponent).join('/'); }
 
 window.__imgFallback = function(img){
   var alt = img.getAttribute('data-alt');
@@ -70,50 +58,81 @@ window.__imgFallback = function(img){
   d.className = 'ph'; d.textContent = ch;
   box.replaceChild(d, img);
 };
-document.getElementById('q').oninput = render;
 
-// 从地址里推断 用户名/仓库：username.github.io/cards/
-(function(){
-  var qs = new URLSearchParams(location.search);
-  var seg = location.pathname.split('/').filter(Boolean);
-  var host = location.hostname;
-  OWNER = CFG_OWNER || qs.get('owner') || '';
-  REPO = CFG_REPO || qs.get('repo') || '';
-  if (!OWNER && /\.github\.io$/.test(host)) OWNER = host.replace(/\.github\.io$/,'');
-  if (!REPO && seg.length) REPO = seg[0];
-  if (!OWNER || !REPO) {
-    document.getElementById('where').innerHTML = '<span class="err">地址不对：应该用 https://用户名.github.io/仓库名/ 打开</span>';
-    return;
-  }
-  RAW = 'https://cdn.jsdelivr.net/gh/' + OWNER + '/' + REPO + '@' + BRANCH + '/';
-  RAW2 = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/';
-  document.getElementById('where').textContent = OWNER + '/' + REPO;
+function render(){
+  var q = (document.getElementById('q').value || '').trim().toLowerCase();
+  var L = ALL.filter(function(x){ return !q || x.path.toLowerCase().indexOf(q) !== -1; });
+  document.getElementById('cnt').textContent = '（' + ALL.length + ' 张）';
+  var g = document.getElementById('grid'), e = document.getElementById('empty'), more = document.getElementById('more');
+  var view = L.slice(0, SHOWN);
+  g.innerHTML = view.map(function(it){
+    var url = rawUrl(it);
+    var face = isImg(it.path)
+      ? '<img loading="lazy" src="' + url + '" data-alt="' + rawUrl2(it) + '" data-ch="' + esc(it.path.slice(0,1).toUpperCase()) + '" onerror="window.__imgFallback(this)">'
+      : '<div class="ph">' + esc(it.path.slice(0,1).toUpperCase()) + '</div>';
+    return '<a class="card" href="' + url + '" target="_blank" rel="noopener">' + face +
+      '<div class="n">' + esc(it.path.replace(/\.(png|jpe?g|webp|json)$/i,'')) + '</div></a>';
+  }).join('');
+  e.style.display = L.length ? 'none' : 'block';
+  if (!L.length && !ALL.length) e.innerHTML = '这里还没有卡。<br>装上 App，在「📤 我的卡库」里点「☁ 上传」，传完刷新这页就出现了。';
+  else if (!L.length) e.textContent = '没找到匹配的卡';
+  more.style.display = (L.length > SHOWN && !q) ? 'block' : 'none';
+}
+document.getElementById('q').oninput = function(){ SHOWN = 60; render(); };
+document.getElementById('more').onclick = function(){ SHOWN += 60; render(); };
 
-  function okName(p){ return /\.(png|jpe?g|webp|json)$/i.test(p); }
-  // 源1：jsDelivr 的文件清单（带 CORS，国内一般能开）
+/* 一个库的清单：先走 jsDelivr（有 CORS、国内能开），失败再走 GitHub 接口 */
+function listRepo(repo){
   function viaJsdelivr(){
-    return fetch('https://data.jsdelivr.com/v1/packages/gh/' + OWNER + '/' + REPO + '@' + BRANCH + '?structure=flat', { cache: 'no-store' })
+    return fetch('https://data.jsdelivr.com/v1/packages/gh/' + OWNER + '/' + repo + '@' + BRANCH + '?structure=flat', { cache: 'no-store' })
       .then(function(r){ if (!r.ok) throw new Error('jsDelivr ' + r.status); return r.json(); })
       .then(function(j){
         var f = (j && j.files) || [];
         return f.map(function(x){ return String(x.name || '').replace(/^\//,''); }).filter(okName);
       });
   }
-  // 源2：GitHub 官方接口（备用）
   function viaGithub(){
-    return fetch('https://api.github.com/repos/' + OWNER + '/' + REPO + '/git/trees/' + BRANCH + '?recursive=0', { cache: 'no-store' })
+    return fetch('https://api.github.com/repos/' + OWNER + '/' + repo + '/git/trees/' + BRANCH + '?recursive=1', { cache: 'no-store' })
       .then(function(r){ if (r.status === 404) throw new Error('仓库没找到或还没公开'); if (!r.ok) throw new Error('GitHub ' + r.status); return r.json(); })
       .then(function(j){
         var t = (j && j.tree) || [];
         return t.filter(function(x){ return x.type === 'blob' && okName(x.path); }).map(function(x){ return x.path; });
       });
   }
-  viaJsdelivr().catch(viaGithub)
-    .then(function(list){ ALL = list.sort(); render(); })
-    .catch(function(err){
-      document.getElementById('where').innerHTML = '<span class="err">列表加载失败：' + esc(err.message || err) + '</span>';
-      document.getElementById('empty').textContent = '刷新重试一下；如果一直失败，把这一行截图发我。';
+  return viaJsdelivr().catch(viaGithub).then(function(list){
+    return list.filter(function(p){ return !/^index\.html$/i.test(p) && !/^readme/i.test(p); })
+      .map(function(p){ return { repo: repo, path: p }; });
+  }).catch(function(){ return []; });
+}
+
+(function(){
+  var qs = new URLSearchParams(location.search);
+  var seg = location.pathname.split('/').filter(Boolean);
+  var host = location.hostname;
+  OWNER = CFG_OWNER || qs.get('owner') || '';
+  if (!OWNER && /\.github\.io$/.test(host)) OWNER = host.replace(/\.github\.io$/,'');
+  var repos = (qs.get('repos') ? String(qs.get('repos')).split(',').map(function(x){ return x.trim(); }).filter(Boolean) : CFG_REPOS);
+  if (qs.get('repo')) repos = [qs.get('repo')];
+  if (!OWNER) {
+    document.getElementById('where').innerHTML = '<span class="err">地址不对：应该用 https://用户名.github.io/仓库名/ 打开</span>';
+    return;
+  }
+  if (seg.length && repos.indexOf(seg[0]) < 0) repos = [seg[0]].concat(repos);
+  document.getElementById('where').textContent = OWNER + ' · ' + repos.length + ' 个库合并显示';
+
+  var done = 0, okAny = false;
+  repos.forEach(function(rp){
+    listRepo(rp).then(function(arr){
+      if (arr.length) okAny = true;
+      ALL = ALL.concat(arr);
+      done++;
+      if (done === repos.length) {
+        ALL.sort(function(a,b){ return a.path < b.path ? -1 : 1; });
+        render();
+        if (!okAny) document.getElementById('empty').textContent = '列表没拉到：刷新重试一下；一直失败就把这行截图发我。';
+      }
     });
+  });
 })();
 </script>
 </body>
