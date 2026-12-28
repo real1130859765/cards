@@ -38,7 +38,7 @@
 var OWNER = '', REPO = '', BRANCH = 'main';
 // 部署时我会把下面两行改成你的真实用户名/仓库；也支持 ?owner=xx&repo=yy 手动指定
 var CFG_OWNER = 'real1130859765', CFG_REPO = 'cards';
-var RAW = '', ALL = [];
+var RAW = '', RAW2 = '', ALL = [];
 
 function esc(s){ return String(s).replace(/[&<>"]/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[m]; }); }
 function isImg(n){ return /\.(png|jpe?g|webp)$/i.test(n); }
@@ -49,9 +49,10 @@ function render(){
   document.getElementById('cnt').textContent = '（' + ALL.length + ' 张）';
   var g = document.getElementById('grid'), e = document.getElementById('empty');
   g.innerHTML = L.map(function(n){
-    var url = RAW + n.split('/').map(encodeURIComponent).join('/');
+    var path = n.split('/').map(encodeURIComponent).join('/');
+    var url = RAW + path;
     var face = isImg(n)
-      ? '<img loading="lazy" src="' + url + '" onerror="this.style.display=\'none\'">'
+      ? '<img loading="lazy" src="' + url + '" data-alt="' + RAW2 + path + '" data-ch="' + esc(n.slice(0,1).toUpperCase()) + '" onerror="window.__imgFallback(this)">'
       : '<div class="ph">' + esc(n.slice(0,1).toUpperCase()) + '</div>';
     return '<a class="card" href="' + url + '" target="_blank" rel="noopener">' + face + '<div class="n">' + esc(n.replace(/\.(png|jpe?g|webp|json)$/i,'')) + '</div></a>';
   }).join('');
@@ -60,6 +61,15 @@ function render(){
   else if (!L.length) e.textContent = '没找到匹配的卡';
 }
 
+window.__imgFallback = function(img){
+  var alt = img.getAttribute('data-alt');
+  if (alt && img.src !== alt) { img.src = alt; return; }
+  var box = img.parentNode; if (!box) return;
+  var ch = img.getAttribute('data-ch') || '?';
+  var d = document.createElement('div');
+  d.className = 'ph'; d.textContent = ch;
+  box.replaceChild(d, img);
+};
 document.getElementById('q').oninput = render;
 
 // 从地址里推断 用户名/仓库：username.github.io/cards/
@@ -76,19 +86,30 @@ document.getElementById('q').oninput = render;
     return;
   }
   RAW = 'https://cdn.jsdelivr.net/gh/' + OWNER + '/' + REPO + '@' + BRANCH + '/';
+  RAW2 = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/';
   document.getElementById('where').textContent = OWNER + '/' + REPO;
-  fetch('https://api.github.com/repos/' + OWNER + '/' + REPO + '/git/trees/' + BRANCH + '?recursive=0', { cache: 'no-store' })
-    .then(function(r){
-      if (r.status === 404) throw new Error('仓库没找到或还没公开');
-      return r.json();
-    })
-    .then(function(j){
-      var t = (j && j.tree) || [];
-      ALL = t.filter(function(x){ return x.type === 'blob' && /\.(png|jpe?g|webp|json)$/i.test(x.path); })
-             .map(function(x){ return x.path; })
-             .sort();
-      render();
-    })
+
+  function okName(p){ return /\.(png|jpe?g|webp|json)$/i.test(p); }
+  // 源1：jsDelivr 的文件清单（带 CORS，国内一般能开）
+  function viaJsdelivr(){
+    return fetch('https://data.jsdelivr.com/v1/packages/gh/' + OWNER + '/' + REPO + '@' + BRANCH + '?structure=flat', { cache: 'no-store' })
+      .then(function(r){ if (!r.ok) throw new Error('jsDelivr ' + r.status); return r.json(); })
+      .then(function(j){
+        var f = (j && j.files) || [];
+        return f.map(function(x){ return String(x.name || '').replace(/^\//,''); }).filter(okName);
+      });
+  }
+  // 源2：GitHub 官方接口（备用）
+  function viaGithub(){
+    return fetch('https://api.github.com/repos/' + OWNER + '/' + REPO + '/git/trees/' + BRANCH + '?recursive=0', { cache: 'no-store' })
+      .then(function(r){ if (r.status === 404) throw new Error('仓库没找到或还没公开'); if (!r.ok) throw new Error('GitHub ' + r.status); return r.json(); })
+      .then(function(j){
+        var t = (j && j.tree) || [];
+        return t.filter(function(x){ return x.type === 'blob' && okName(x.path); }).map(function(x){ return x.path; });
+      });
+  }
+  viaJsdelivr().catch(viaGithub)
+    .then(function(list){ ALL = list.sort(); render(); })
     .catch(function(err){
       document.getElementById('where').innerHTML = '<span class="err">列表加载失败：' + esc(err.message || err) + '</span>';
       document.getElementById('empty').textContent = '刷新重试一下；如果一直失败，把这一行截图发我。';
