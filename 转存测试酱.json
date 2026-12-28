@@ -1,1 +1,0 @@
-{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"转存测试酱","description":"测试用，转存验证","first_mes":"嗨","tags":["测试"],"extensions":{},"character_book":{"name":"转存测试酱的世界书","entries":[{"keys":["魔法"],"content":"这是一个世界书条目","enabled":true},{"keys":["剑"],"content":"第二条","enabled":true}]}}}
