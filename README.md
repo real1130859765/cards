@@ -1,2 +1,7 @@
-# cards
-my card library
+# 我的卡库
+
+这是我的角色卡库页面：https://real1130859765.github.io/cards/
+
+用法：在 App「在线卡库 → 📤 我的卡库」里选「🐙 GitHub 仓库」，仓库填 real1130859765/cards，分支 main，token 填自己的，然后点卡片的「☁ 上传」。传完刷新上面的网址就能看到。
+
+注意：本仓库是公开的。
