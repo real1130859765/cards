@@ -120,16 +120,20 @@ function listRepo(repo){
   if (seg.length && repos.indexOf(seg[0]) < 0) repos = [seg[0]].concat(repos);
   document.getElementById('where').textContent = OWNER + ' · ' + repos.length + ' 个库合并显示';
 
+  document.getElementById('empty').textContent = '正在把 6 个库的卡拉下来…';
+  function withTimeout(pr, ms){
+    return Promise.race([pr, new Promise(function(res){ setTimeout(function(){ res([]); }, ms); })]);
+  }
   var done = 0, okAny = false;
+  // 哪个库先回来就先显示哪个，不必等齐
   repos.forEach(function(rp){
-    listRepo(rp).then(function(arr){
-      if (arr.length) okAny = true;
-      ALL = ALL.concat(arr);
+    withTimeout(listRepo(rp), 7000).then(function(arr){
+      if (arr && arr.length) { okAny = true; ALL = ALL.concat(arr); }
       done++;
-      if (done === repos.length) {
-        ALL.sort(function(a,b){ return a.path < b.path ? -1 : 1; });
-        render();
-        if (!okAny) document.getElementById('empty').textContent = '列表没拉到：刷新重试一下；一直失败就把这行截图发我。';
+      ALL.sort(function(a,b){ return a.path < b.path ? -1 : 1; });
+      render();
+      if (done === repos.length && !okAny) {
+        document.getElementById('empty').textContent = '列表没拉到：刷新重试一下；一直失败就把这行截图发我。';
       }
     });
   });
